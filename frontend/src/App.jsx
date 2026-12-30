@@ -1,0 +1,628 @@
+
+import logo from './assets/logo.png';
+import { useMemo, useState } from 'react';
+import { loginUser, registerUser } from './services/authService';
+import './App.css';
+
+const initialAudits = [
+  {
+    id: 1,
+    website: 'https://example.com',
+    score: 92,
+    status: 'Excellent',
+    date: '28 Dec 2026',
+  },
+  {
+    id: 2,
+    website: 'https://demo-site.com',
+    score: 74,
+    status: 'Needs Work',
+    date: '27 Dec 2026',
+  },
+  {
+    id: 3,
+    website: 'https://mywebsite.in',
+    score: 58,
+    status: 'Poor',
+    date: '26 Dec 2026',
+  },
+];
+
+const menuItems = [
+  'Dashboard',
+  'Website Audit',
+  'SEO Analysis',
+  'Performance',
+  'Reports',
+];
+
+function App() {
+  
+  // Authentication states
+const [isAuthenticated, setIsAuthenticated] = useState(false);
+const [isRegistering, setIsRegistering] = useState(false);
+
+const [name, setName] = useState('');
+const [email, setEmail] = useState('');
+const [password, setPassword] = useState('');
+
+const [authMessage, setAuthMessage] = useState('');
+const [isLoggingIn, setIsLoggingIn] = useState(false);
+const [currentUser, setCurrentUser] = useState(null);
+
+  // Dashboard states
+  const [activePage, setActivePage] = useState('Dashboard');
+  const [url, setUrl] = useState('');
+  const [audits, setAudits] = useState(initialAudits);
+  const [search, setSearch] = useState('');
+  const [selectedAudit, setSelectedAudit] = useState(null);
+  const [message, setMessage] = useState('');
+  const [filter, setFilter] = useState('All');
+
+  // Login handler
+  async function handleLogin(event) {
+    event.preventDefault();
+
+    setAuthMessage('');
+    setIsLoggingIn(true);
+
+    try {
+      const result = await loginUser({
+        email,
+        password,
+      });
+
+      sessionStorage.setItem('rankpilot_token', result.token);
+
+      setCurrentUser(result.user);
+      setIsAuthenticated(true);
+      setPassword('');
+    } catch (error) {
+      setAuthMessage(
+        error.message || 'Login failed. Please try again.'
+      );
+    } finally {
+      setIsLoggingIn(false);
+    }
+  }
+
+  // Registration handler
+  async function handleRegister(event) {
+    event.preventDefault();
+
+    setAuthMessage('');
+    setIsLoggingIn(true);
+
+    try {
+      const result = await registerUser({
+        name,
+        email,
+        password,
+      });
+
+      setAuthMessage(
+        result.message || 'Registration successful! Please log in.'
+      );
+
+      setIsRegistering(false);
+      setName('');
+      setPassword('');
+    } catch (error) {
+      setAuthMessage(
+        error.message || 'Registration failed. Please try again.'
+      );
+    } finally {
+      setIsLoggingIn(false);
+    }
+  }
+
+
+  // Logout handler
+  function handleLogout() {
+    sessionStorage.removeItem('rankpilot_token');
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setEmail('');
+    setPassword('');
+    setAuthMessage('');
+  }
+
+  const totalAudits = audits.length;
+
+  const completedAudits = audits.filter(
+    (audit) => typeof audit.score === 'number'
+  );
+
+  const averageScore = completedAudits.length
+    ? Math.round(
+        completedAudits.reduce(
+          (sum, audit) => sum + audit.score,
+          0
+        ) / completedAudits.length
+      )
+    : 0;
+
+  const criticalIssues = completedAudits.filter(
+    (audit) => audit.score < 60
+  ).length;
+
+  const filteredAudits = useMemo(() => {
+    return audits.filter((audit) => {
+      const matchesSearch = audit.website
+        .toLowerCase()
+        .includes(search.toLowerCase());
+
+      const matchesFilter =
+        filter === 'All' || audit.status === filter;
+
+      return matchesSearch && matchesFilter;
+    });
+  }, [audits, search, filter]);
+
+  // Start audit handler (currently local; backend connection comes next)
+  function handleStartAudit(event) {
+    event.preventDefault();
+
+    let submittedUrl = url.trim();
+
+    if (!submittedUrl) {
+      setMessage('Please enter a website URL.');
+      return;
+    }
+
+    if (!/^https?:\/\//i.test(submittedUrl)) {
+      submittedUrl = `https://${submittedUrl}`;
+    }
+
+    try {
+      const parsedUrl = new URL(submittedUrl);
+
+      if (
+        !['http:', 'https:'].includes(parsedUrl.protocol) ||
+        !parsedUrl.hostname.includes('.')
+      ) {
+        throw new Error('Invalid URL');
+      }
+
+      const newAudit = {
+        id: Date.now(),
+        website: parsedUrl.origin,
+        score: null,
+        status: 'Queued',
+        date: new Date().toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+      };
+
+      setAudits((previous) => [newAudit, ...previous]);
+      setUrl('');
+      setMessage('Audit request added to the local queue.');
+      setActivePage('Website Audit');
+      setSelectedAudit(null);
+    } catch {
+      setMessage(
+        'Please enter a valid website URL, such as example.com.'
+      );
+    }
+  }
+
+  function openReport(audit) {
+    setSelectedAudit(audit);
+    setActivePage('Reports');
+  }
+
+  function renderAuditTable() {
+    return (
+      <div className="table-container">
+        <div className="table-tools">
+          <input
+            type="search"
+            placeholder="Search website..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+
+          <select
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          >
+            <option value="All">All statuses</option>
+            <option value="Excellent">Excellent</option>
+            <option value="Needs Work">Needs Work</option>
+            <option value="Poor">Poor</option>
+            <option value="Queued">Queued</option>
+          </select>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Website</th>
+              <th>SEO Score</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {filteredAudits.length > 0 ? (
+              filteredAudits.map((audit) => (
+                <tr key={audit.id}>
+                  <td>{audit.website}</td>
+                  <td>
+                    {audit.score === null
+                      ? 'Not available'
+                      : `${audit.score}/100`}
+                  </td>
+                  <td>
+                    <span
+                      className={`status ${
+                        audit.status === 'Excellent'
+                          ? 'good'
+                          : audit.status === 'Needs Work'
+                            ? 'warning'
+                            : audit.status === 'Poor'
+                              ? 'danger'
+                              : 'pending'
+                      }`}
+                    >
+                      {audit.status}
+                    </span>
+                  </td>
+                  <td>{audit.date}</td>
+                  <td>
+                    <button
+                      className="view-button"
+                      onClick={() => openReport(audit)}
+                    >
+                      View Report
+                    </button>
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan="5">No matching audits found.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  function renderDashboard() {
+    return (
+      <>
+        <section className="audit-section">
+          <h1>Improve your website's SEO</h1>
+          <p>
+            Analyze your website and discover opportunities
+            to improve its search engine performance.
+          </p>
+
+          <form className="audit-form" onSubmit={handleStartAudit}>
+            <input
+              type="text"
+              placeholder="Enter website URL (https://example.com)"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+
+            <button type="submit">Start Audit</button>
+          </form>
+
+          {message && (
+            <p className="feedback-message">{message}</p>
+          )}
+        </section>
+
+        <section className="stats-grid">
+          <div className="stat-card">
+            <p>Total Audits</p>
+            <h2>{totalAudits}</h2>
+            <small>Recorded audit requests</small>
+          </div>
+
+          <div className="stat-card">
+            <p>Average SEO Score</p>
+            <h2>{averageScore}/100</h2>
+            <small>Among scored sample records</small>
+          </div>
+
+          <div className="stat-card">
+            <p>Critical Issues</p>
+            <h2>{criticalIssues}</h2>
+            <small>Low-scoring sample records</small>
+          </div>
+
+          <div className="stat-card">
+            <p>Queued Audits</p>
+            <h2>
+              {audits.filter((a) => a.status === 'Queued').length}
+            </h2>
+            <small>Waiting for audit engine</small>
+          </div>
+        </section>
+
+        <section className="recent-section">
+          <h2>Recent Website Audits</h2>
+          {renderAuditTable()}
+        </section>
+      </>
+    );
+  }
+
+  function renderPage() {
+    if (activePage === 'Dashboard') {
+      return renderDashboard();
+    }
+
+    if (activePage === 'Website Audit') {
+      return (
+        <section className="recent-section">
+          <h2>Website Audit</h2>
+          <p>Submit a website URL to add an audit request.</p>
+
+          <form className="audit-form" onSubmit={handleStartAudit}>
+            <input
+              type="text"
+              placeholder="Enter website URL"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+
+            <button type="submit">Start Audit</button>
+          </form>
+
+          {message && (
+            <p className="feedback-message">{message}</p>
+          )}
+
+          <h2>Audit History</h2>
+          {renderAuditTable()}
+        </section>
+      );
+    }
+
+    if (activePage === 'SEO Analysis') {
+      return (
+        <section className="recent-section">
+          <h2>SEO Analysis</h2>
+          <p>
+            This section will show title tags, meta descriptions,
+            heading structure, indexing and other SEO checks.
+          </p>
+          <p>
+            Start an audit and connect the SEO analysis engine
+            to display actual results here.
+          </p>
+        </section>
+      );
+    }
+
+    if (activePage === 'Performance') {
+      return (
+        <section className="recent-section">
+          <h2>Website Performance</h2>
+          <p>
+            Lighthouse performance metrics will appear here after
+            connecting the audit engine.
+          </p>
+          <p>
+            Planned metrics: Performance, Accessibility,
+            Best Practices and SEO.
+          </p>
+        </section>
+      );
+    }
+
+    if (activePage === 'Reports') {
+      return (
+        <section className="recent-section">
+          <h2>{selectedAudit ? 'Audit Report' : 'All Reports'}</h2>
+
+          {selectedAudit ? (
+            <div className="report-card">
+              <h3>{selectedAudit.website}</h3>
+              <p>Status: {selectedAudit.status}</p>
+              <p>
+                SEO Score:{' '}
+                {selectedAudit.score === null
+                  ? 'Not available yet'
+                  : `${selectedAudit.score}/100`}
+              </p>
+              <p>Date: {selectedAudit.date}</p>
+
+              {selectedAudit.score === null && (
+                <p>
+                  This request is waiting for the backend audit engine.
+                  No actual analysis has been performed yet.
+                </p>
+              )}
+
+              <button
+                className="view-button"
+                onClick={() => setSelectedAudit(null)}
+              >
+                Back to Reports
+              </button>
+            </div>
+          ) : (
+            renderAuditTable()
+          )}
+        </section>
+      );
+    }
+
+    return null;
+  }
+
+  // Show login screen when user is not authenticated
+ 
+if (!isAuthenticated) {
+  return (
+    <div className="auth-container">
+      <div className="auth-card">
+        <div className="auth-brand">
+          RankPilot<span>.</span>
+        </div>
+
+        <h1>
+          {isRegistering ? 'Create Account' : 'Welcome Back!'}
+        </h1>
+
+        <p>
+          {isRegistering
+            ? 'Create your account to get started.'
+            : 'Login to access your SEO dashboard.'}
+        </p>
+
+        <form
+          className="auth-form"
+          onSubmit={isRegistering ? handleRegister : handleLogin}
+        >
+          {isRegistering && (
+            <label>
+              Full Name
+              <input
+                type="text"
+                placeholder="Enter your full name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
+            </label>
+          )}
+
+          <label>
+            Email Address
+            <input
+              type="email"
+              placeholder="Enter your email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </label>
+
+          <label>
+            Password
+            <input
+              type="password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              minLength={8}
+              required
+            />
+          </label>
+
+          <button type="submit" disabled={isLoggingIn}>
+            {isLoggingIn
+              ? 'Please wait...'
+              : isRegistering
+                ? 'Create Account'
+                : 'Login'}
+          </button>
+        </form>
+
+        {authMessage && (
+          <p className="auth-message">{authMessage}</p>
+        )}
+
+        <p className="auth-switch">
+          {isRegistering
+            ? 'Already have an account?'
+            : "Don't have an account?"}
+
+          <button
+            type="button"
+            className="auth-switch-button"
+            onClick={() => {
+              setIsRegistering(!isRegistering);
+              setAuthMessage('');
+              setPassword('');
+            }}
+          >
+            {isRegistering ? 'Login' : 'Register'}
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+
+  // Show dashboard after successful login
+  return (
+    <div className="app-container">
+      <aside className="sidebar">
+        <img src={logo} alt="RankPilot Logo" className="logo-image" />
+
+        <h2 className="logo">
+          RankPilot<span>.</span>
+        </h2>
+
+        <p className="menu-heading">MENU</p>
+
+        <nav>
+          {menuItems.map((item) => (
+            <button
+              key={item}
+              className={`nav-link ${
+                activePage === item ? 'active' : ''
+              }`}
+              onClick={() => {
+                setActivePage(item);
+                setSelectedAudit(null);
+                setMessage('');
+              }}
+            >
+              {item}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <p>SEO Audit Platform</p>
+          <small>Version 1.0.0</small>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div>
+            <h2>{activePage}</h2>
+            <p>Welcome back! Here's your SEO overview.</p>
+          </div>
+
+          <div className="profile">
+            <span>
+              {currentUser?.name
+                ? currentUser.name.slice(0, 2).toUpperCase()
+                : 'RP'}
+            </span>
+
+            <p>{currentUser?.name || 'User'}</p>
+
+            <button
+              type="button"
+              className="view-button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </div>
+        </header>
+
+        {renderPage()}
+      </main>
+    </div>
+  );
+}
+
+export default App;
