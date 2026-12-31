@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const auditReportSchema = new mongoose.Schema(
@@ -37,6 +38,16 @@ const auditReportSchema = new mongoose.Schema(
     seo: {
       type: Number,
       default: 0,
+    },
+
+    seoDetails: {
+      type: Object,
+      default: {},
+    },
+
+    summary: {
+      type: Object,
+      default: {},
     },
 
     scoringVersion: {

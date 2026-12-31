@@ -1,10 +1,18 @@
+
 const express = require('express');
 const router = express.Router();
 
-const { createAudit } = require('../controllers/auditController');
+const {
+  createAudit,
+  getAudits,
+} = require('../controllers/auditController');
+
 const authMiddleware = require('../middleware/authMiddleware');
 
-// Protected audit creation route
+// Create a new audit
 router.post('/', authMiddleware, createAudit);
+
+// Get all audits for the logged-in user
+router.get('/', authMiddleware, getAudits);
 
 module.exports = router;

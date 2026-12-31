@@ -16,3 +16,12 @@ export const loginUser = async (credentials) => {
     body: JSON.stringify(credentials),
   });
 };
+// Get currently logged-in user
+export const getCurrentUser = async (token) => {
+  return await apiRequest('/auth/me', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+};
