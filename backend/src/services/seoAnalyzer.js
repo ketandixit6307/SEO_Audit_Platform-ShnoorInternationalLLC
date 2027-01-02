@@ -14,7 +14,6 @@ const fetchWebsiteHtml = async (initialUrl) => {
 
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
     const parsedUrl = new URL(currentUrl);
-
     const expectedPort = parsedUrl.protocol === 'https:' ? '443' : '80';
 
     if (parsedUrl.port && parsedUrl.port !== expectedPort) {
@@ -96,7 +95,7 @@ const fetchWebsiteHtml = async (initialUrl) => {
       httpsAgent.destroy();
     }
 
-    // Follow redirects manually and validate each destination.
+    // Follow redirects manually and validate every destination.
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.location;
 
@@ -109,7 +108,6 @@ const fetchWebsiteHtml = async (initialUrl) => {
       }
 
       const nextUrl = new URL(location, currentUrl).toString();
-
       currentUrl = await normalizeUrl(nextUrl);
       continue;
     }
@@ -137,7 +135,6 @@ const fetchWebsiteHtml = async (initialUrl) => {
 const analyzeWebsite = async (url) => {
   try {
     const { html, finalUrl } = await fetchWebsiteHtml(url);
-
     const $ = cheerio.load(html);
 
     // Extract page information.
@@ -153,15 +150,61 @@ const analyzeWebsite = async (url) => {
 
     const imagesWithoutAlt = $('img').filter((index, image) => {
       const alt = $(image).attr('alt');
-
       return alt === undefined || alt.trim() === '';
     }).length;
 
+    // Find canonical URL.
     const canonicalUrl =
-      $('link[rel="canonical"]').first().attr('href') || '';
+      $('link[rel]').filter((index, element) => {
+        const rel = ($(element).attr('rel') || '').toLowerCase();
+        return rel.split(/\s+/).includes('canonical');
+      }).first().attr('href')?.trim() || '';
 
+    let canonicalValid = false;
+
+    if (canonicalUrl) {
+      try {
+        const parsedCanonical = new URL(canonicalUrl, finalUrl);
+
+        canonicalValid =
+          ['http:', 'https:'].includes(parsedCanonical.protocol);
+      } catch (error) {
+        canonicalValid = false;
+      }
+    }
+
+    // Find robots meta tag.
     const robotsMeta =
-      $('meta[name="robots"]').first().attr('content') || '';
+      $('meta[name]').filter((index, element) => {
+        return ($(element).attr('name') || '').toLowerCase() === 'robots';
+      }).first().attr('content')?.trim() || '';
+
+    const robotsDirectives = robotsMeta.toLowerCase();
+
+    const hasNoIndex = /(^|[\s,])noindex([\s,]|$)/.test(robotsDirectives);
+
+    const hasNoFollow = /(^|[\s,])nofollow([\s,]|$)/.test(robotsDirectives);
+
+    // Extract Open Graph metadata.
+    const getOpenGraphTag = (property) => {
+      return $('meta[property]').filter((index, element) => {
+        return ($(element).attr('property') || '').toLowerCase() === property;
+      }).first().attr('content')?.trim() || '';
+    };
+
+    const openGraph = {
+      title: getOpenGraphTag('og:title'),
+      description: getOpenGraphTag('og:description'),
+      image: getOpenGraphTag('og:image'),
+    };
+
+    const hasOpenGraph =
+      Boolean(openGraph.title) &&
+      Boolean(openGraph.description) &&
+      Boolean(openGraph.image);
+
+    // Check final website URL.
+    const isHttps = new URL(finalUrl).protocol === 'https:';
 
     // Perform SEO checks.
     const checks = [
@@ -209,10 +252,37 @@ const analyzeWebsite = async (url) => {
         recommendation: 'Add descriptive alt text to images.',
         severity: 'MEDIUM',
       },
+      {
+        ruleId: 'SEO_HTTPS',
+        name: 'HTTPS Security',
+        passed: isHttps,
+        recommendation: 'Secure your website using HTTPS.',
+        severity: 'HIGH',
+      },
+      {
+        ruleId: 'SEO_CANONICAL',
+        name: 'Canonical URL',
+        passed: canonicalValid,
+        recommendation: 'Add a valid canonical URL to prevent duplicate content issues.',
+        severity: 'MEDIUM',
+      },
+      {
+        ruleId: 'SEO_ROBOTS_INDEXING',
+        name: 'Search Engine Indexing',
+        passed: !hasNoIndex,
+        recommendation: 'Review the robots meta tag and remove noindex if search engines should index this page.',
+        severity: 'HIGH',
+      },
+      {
+        ruleId: 'SEO_OPEN_GRAPH',
+        name: 'Open Graph Metadata',
+        passed: hasOpenGraph,
+        recommendation: 'Add og:title, og:description and og:image metadata for better social sharing.',
+        severity: 'LOW',
+      },
     ];
 
     const passedChecks = checks.filter((check) => check.passed).length;
-
     const failedChecks = checks.filter((check) => !check.passed);
 
     const seoScore = Math.round(
@@ -222,7 +292,6 @@ const analyzeWebsite = async (url) => {
     // Return results in a format compatible with the frontend.
     return {
       url: finalUrl,
-
       seoScore,
 
       summary: {
@@ -232,7 +301,6 @@ const analyzeWebsite = async (url) => {
       },
 
       pageTitle: title,
-
       metaDescription,
 
       headings: {
@@ -246,17 +314,14 @@ const analyzeWebsite = async (url) => {
       },
 
       canonicalUrl,
-
       robotsMeta,
-
+      openGraph,
       checks,
-
       issues: failedChecks,
     };
 
   } catch (error) {
     console.error('SEO Analysis Error:', error.message);
-
     throw new Error('Unable to analyze website: ' + error.message);
   }
 };

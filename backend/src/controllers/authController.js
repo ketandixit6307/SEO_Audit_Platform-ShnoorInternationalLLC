@@ -1,46 +1,113 @@
+
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-// User Registration
+// ========================================
+// PASSWORD VALIDATION
+// ========================================
+
+const validatePassword = (password) => {
+  const requirements = {
+    minLength: password.length >= 8,
+    uppercase: /[A-Z]/.test(password),
+    lowercase: /[a-z]/.test(password),
+    number: /[0-9]/.test(password),
+    specialCharacter: /[^A-Za-z0-9]/.test(password),
+  };
+
+  return {
+    isValid: Object.values(requirements).every(Boolean),
+    requirements,
+  };
+};
+
+// ========================================
+// REGISTER USER
+// ========================================
+
 const registerUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    // Check required fields
+    if (
+      typeof name !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !name.trim() ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide name, email and password',
+        message: 'Name, email and password are required',
       });
     }
 
-    if (password.length < 8) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Validate name
+    if (cleanName.length < 2 || cleanName.length > 100) {
       return res.status(400).json({
         success: false,
-        message: 'Password must be at least 8 characters',
+        message: 'Name must be between 2 and 100 characters',
       });
     }
 
-    const existingUser = await User.findOne({ email });
+    // Validate email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(cleanEmail) || cleanEmail.length > 254) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address',
+      });
+    }
+
+    // Validate password strength
+    const passwordCheck = validatePassword(password);
+
+    if (!passwordCheck.isValid) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password does not meet the security requirements',
+        requirements: {
+          minLength: 'At least 8 characters',
+          uppercase: 'At least one uppercase letter',
+          lowercase: 'At least one lowercase letter',
+          number: 'At least one number',
+          specialCharacter: 'At least one special character',
+        },
+      });
+    }
+
+    // Check whether user already exists
+    const existingUser = await User.findOne({
+      email: cleanEmail,
+    });
 
     if (existingUser) {
       return res.status(409).json({
         success: false,
-        message: 'User already exists',
+        message: 'Email address is already registered',
       });
     }
 
+    // Hash password
     const passwordHash = await bcrypt.hash(password, 12);
 
+    // Create user
     const user = await User.create({
-      name,
-      email,
+      name: cleanName,
+      email: cleanEmail,
       passwordHash,
     });
 
     return res.status(201).json({
       success: true,
-      message: 'User registered successfully',
+      message: 'Registration successful',
       user: {
         id: user._id,
         name: user.name,
@@ -49,28 +116,57 @@ const registerUser = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Registration Error:', error.message);
+    console.error('Registration error:', error);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Email address is already registered',
+      });
+    }
 
     return res.status(500).json({
       success: false,
-      message: 'Registration failed',
+      message: 'Registration failed. Please try again later.',
     });
   }
 };
 
-// User Login
+// ========================================
+// LOGIN USER
+// ========================================
+
 const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide email and password',
+        message: 'Email and password are required',
       });
     }
 
-    const user = await User.findOne({ email });
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!process.env.JWT_SECRET) {
+      console.error('JWT_SECRET is missing');
+
+      return res.status(500).json({
+        success: false,
+        message: 'Authentication service is not configured',
+      });
+    }
+
+    // Fetch user including password hash
+    const user = await User.findOne({
+      email: cleanEmail,
+    }).select('+passwordHash');
 
     if (!user || !user.isActive) {
       return res.status(401).json({
@@ -79,26 +175,28 @@ const loginUser = async (req, res) => {
       });
     }
 
-    const isMatch = await bcrypt.compare(
+    // Compare password
+    const isPasswordValid = await bcrypt.compare(
       password,
       user.passwordHash
     );
 
-    if (!isMatch) {
+    if (!isPasswordValid) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password',
       });
     }
 
-    if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET is not configured');
-    }
-
+    // Generate JWT token
     const token = jwt.sign(
-      { id: user._id },
+      {
+        id: user._id,
+      },
       process.env.JWT_SECRET,
-      { expiresIn: '1d' }
+      {
+        expiresIn: '1d',
+      }
     );
 
     return res.status(200).json({
@@ -113,19 +211,29 @@ const loginUser = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Login Error:', error.message);
+    console.error('Login error:', error);
 
     return res.status(500).json({
       success: false,
-      message: 'Login failed',
+      message: 'Login failed. Please try again later.',
     });
   }
 };
 
-// Get currently authenticated user
+// ========================================
+// GET CURRENT USER
+// ========================================
+
 const getCurrentUser = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-passwordHash');
+    if (!req.user || !req.user.id) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required',
+      });
+    }
+
+    const user = await User.findById(req.user.id);
 
     if (!user || !user.isActive) {
       return res.status(404).json({
@@ -144,8 +252,9 @@ const getCurrentUser = async (req, res) => {
         role: user.role,
       },
     });
+
   } catch (error) {
-    console.error('Get Current User Error:', error.message);
+    console.error('Get current user error:', error);
 
     return res.status(500).json({
       success: false,
@@ -154,8 +263,10 @@ const getCurrentUser = async (req, res) => {
   }
 };
 
+// ========================================
+// EXPORT CONTROLLERS
+// ========================================
 
-// Export both functions
 module.exports = {
   registerUser,
   loginUser,

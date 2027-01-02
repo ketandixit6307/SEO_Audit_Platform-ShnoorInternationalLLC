@@ -38,5 +38,125 @@ button {
 
 #root {
   min-height: 100vh;
+}/* SEO Issue Severity Summary */
+.report-details {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  margin: 20px 0;
 }
 
+.report-detail-item {
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.report-detail-item p {
+  margin: 0 0 10px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.report-detail-item h3 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+/* Responsive layout */
+@media (max-width: 768px) {
+  .report-details {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .report-details {
+    grid-template-columns: 1fr;
+  }
+}
+/* Severity summary colors */
+.severity-summary .severity-critical {
+  border-left: 5px solid #991b1b;
+}
+
+.severity-summary .severity-critical h3 {
+  color: #991b1b;
+}
+
+.severity-summary .severity-high {
+  border-left: 5px solid #dc2626;
+}
+
+.severity-summary .severity-high h3 {
+  color: #dc2626;
+}
+
+.severity-summary .severity-medium {
+  border-left: 5px solid #ea580c;
+}
+
+.severity-summary .severity-medium h3 {
+  color: #ea580c;
+}
+
+.severity-summary .severity-low {
+  border-left: 5px solid #2563eb;
+}
+
+.severity-summary .severity-low h3 {
+  color: #2563eb;
+}
+/* SEO Check Results Styling */
+
+.report-detail-item {
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  text-align: left;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  margin-bottom: 15px;
+  transition: all 0.2s ease;
+}
+
+.report-detail-item:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+.report-detail-item p {
+  margin: 0 0 10px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.report-detail-item h3 {
+  margin: 0 0 10px;
+  color: #1e293b;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.seo-check-passed {
+  border-left: 5px solid #16a34a;
+}
+
+.seo-check-passed h3 {
+  color: #16a34a;
+}
+
+.seo-check-failed {
+  border-left: 5px solid #dc2626;
+}
+
+.seo-check-failed h3 {
+  color: #dc2626;
+}

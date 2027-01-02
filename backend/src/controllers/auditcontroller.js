@@ -47,16 +47,17 @@ const createAudit = async (req, res) => {
     const report = await AuditReport.create({
       auditId: audit._id,
       seo: result.seoScore,
-
-      seoDetails: {
-        pageTitle: result.pageTitle,
-        metaDescription: result.metaDescription,
-        headings: result.headings,
-        images: result.images,
-        canonicalUrl: result.canonicalUrl,
-        robotsMeta: result.robotsMeta,
-        checks: result.checks,
-      },
+seoDetails: {
+  pageTitle: result.pageTitle,
+  metaDescription: result.metaDescription,
+  headings: result.headings,
+  images: result.images,
+  canonicalUrl: result.canonicalUrl,
+  robotsMeta: result.robotsMeta,
+  openGraph: result.openGraph,
+  checks: result.checks,
+},
+      
 
       summary: result.summary,
       scoringVersion: '1.0',
